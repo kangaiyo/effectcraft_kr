@@ -84,3 +84,7 @@ For the crates you changed: `cargo fmt`, `cargo clippy -p <crate> --all-targets`
 - About-window credits: `contributors/people.toml`; `contributors/contributors.json` is generated. See `docs/contributors.md`.
 - `plan/` is an optional gitignored notebook (`plan/aftereffects/` may hold reference notes).
 - Some workflow files still run their own jobs.
+
+## 이 앱
+
+EffectCraft의 데스크톱 한국어 포크다. 설정의 일반에서 한국어를 선택할 수 있고, 고정 메뉴와 주요 편집 패널을 번역한다. 미번역 문구는 영어로 표시하며 웹에서는 한글 글꼴 지원이 없어 한국어를 제공하지 않는다. 프로젝트 데이터 형식이나 사용자가 지정한 이름은 바꾸지 않는다. 기존 번역 기여와 범위는 `docs/korean-localization.md`에 기록한다.

@@ -7,6 +7,7 @@ use crate::EffectcraftApp;
 
 /// Effect names, keyed by effect id (#821).
 pub(crate) mod effects;
+mod korean;
 /// Translations for the panels, tooltips and dialogs below the menu bar (see the module docs).
 pub(crate) mod ui;
 use effectcraft_engine::menus::{MenuEntry, MenuNode};
@@ -38,7 +39,7 @@ pub(crate) fn has_arabic_catalog() -> bool {
 }
 
 /// Every language with a catalog, in the order Settings ▸ General ▸ Language lists them.
-const CATALOG_CODES: [&str; 14] = ["cs", "de", "es", "fr", "pl", "pt-br", "sv", "ru", "uk", "ka", "ar", "ja", "zh-hans", "zh-hant"];
+const CATALOG_CODES: [&str; 15] = ["cs", "de", "es", "fr", "pl", "pt-br", "sv", "ru", "uk", "ka", "ar", "ja", "ko", "zh-hans", "zh-hant"];
 
 /// The active interface language: the stored preference when it names a catalog, otherwise `en`
 /// (English is the source of every label and needs no lookup).
@@ -54,7 +55,7 @@ pub(crate) fn resolve_language(stored: &str, is_web: bool) -> &'static str {
     if stored == "ar" && (is_web || !has_arabic_catalog()) {
         return "en";
     }
-    if stored == "system" {
+    if stored == "system" || (is_web && stored == "ko") {
         return "en";
     }
     CATALOG_CODES.iter().copied().find(|c| *c == stored).unwrap_or("en")
@@ -149,7 +150,7 @@ fn system_language() -> &'static str {
     #[cfg(target_arch = "wasm32")]
     {
         let (requested, browser) = SYSTEM_LOCALES.get().map(|(r, b)| (r.as_deref(), b.as_slice())).unwrap_or_default();
-        first_supported(requested, browser, web_draws)
+        web_system_language(requested, browser)
     }
 }
 
@@ -181,10 +182,15 @@ fn first_supported(requested: Option<&str>, browser: &[String], drawable: impl F
 
 /// Whether the web build can draw `language`'s interface. It installs no system fonts and its
 /// bundled faces have no CJK or Georgian glyphs, so Match System skips those browser languages
-/// rather than draw boxes; `?lang=` and a language chosen in Settings still select them.
+/// rather than draw boxes. Korean is desktop-only; other CJK catalogs still allow explicit selection.
 #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 fn web_draws(language: &str) -> bool {
-    !matches!(language, "ja" | "zh-hans" | "zh-hant" | "ka" | "ar")
+    !matches!(language, "ja" | "ko" | "zh-hans" | "zh-hant" | "ka" | "ar")
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn web_system_language(requested: Option<&str>, browser: &[String]) -> &'static str {
+    first_supported(requested.filter(|tag| supported(Some(tag)) != "ko"), browser, web_draws)
 }
 
 /// The language EffectCraft shows for a BCP 47 locale (`ja-JP` → `ja`, `zh-Hans-CN` → `zh-hans`,
@@ -197,6 +203,7 @@ fn supported(locale: Option<&str>) -> &'static str {
     let rest: Vec<String> = parts.map(|p| p.to_ascii_lowercase()).collect();
     match primary.as_str() {
         "ja" => "ja",
+        "ko" => "ko",
         "uk" => "uk",
         "es" => "es",
         "cs" => "cs",
@@ -220,6 +227,7 @@ fn supported(locale: Option<&str>) -> &'static str {
 /// language code: the platform names the file manager before the catalog sees the label, so the
 /// macOS row alone leaves the other two in English (#1450).
 const REVEAL_FINDER: &[(&str, &str, &str)] = &[
+    ("ko", "탐색기에서 표시", "파일 관리자에서 표시"),
     ("uk", "Показати у Провіднику", "Показати у файловому менеджері"),
     ("de", "Im Explorer anzeigen", "Im Dateimanager anzeigen"),
     ("cs", "Zobrazit v Průzkumníku", "Zobrazit ve správci souborů"),
@@ -272,6 +280,7 @@ fn menu_catalog(language: &str) -> Option<&'static [(&'static str, &'static str,
     }
     Some(match language {
         "ja" => JAPANESE,
+        "ko" => korean::MENU,
         "zh-hans" => SIMPLIFIED_CHINESE,
         "zh-hant" => TRADITIONAL_CHINESE,
         "uk" => UKRAINIAN,
@@ -346,6 +355,7 @@ pub(crate) fn entry(app: &EffectcraftApp, e: &MenuEntry, shown: String) -> Strin
     // the rest of its menu still goes through the catalog below (#1449).
     let history = match language(app) {
         "en" => return shown,
+        "ko" => Some(("실행 취소:", "실행 취소할 작업 없음", "다시 실행:", "다시 실행할 작업 없음")),
         "ja" => Some(("取り消し", "取り消しできません", "やり直し", "やり直しできません")),
         "zh-hans" => Some(("撤销", "无可撤销的操作", "重做", "无可重做的操作")),
         "zh-hant" => Some(("復原", "沒有可復原的操作", "重做", "沒有可重做的操作")),
@@ -409,6 +419,23 @@ fn polish_assign_shortcut(source: &str, shown: &str) -> Option<String> {
 
 pub(crate) fn submenu(app: &EffectcraftApp, source: &str, shown: String) -> String {
     match language(app) {
+        "ko" => {
+            if let Some(named) = shown.strip_prefix("Assign Shortcut to “") {
+                match source {
+                    "Assign Shortcut to Workspace" => {
+                        if let Some(name) = named.strip_suffix("” Workspace") {
+                            return format!("“{name}” 작업 영역에 단축키 지정");
+                        }
+                    }
+                    "Assign Shortcut to 3D View" => {
+                        if let Some(name) = named.strip_suffix('”') {
+                            return format!("“{name}” 3D 보기에 단축키 지정");
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
         "pl" => {
             if let Some(label) = polish_assign_shortcut(source, &shown) {
                 return label;
@@ -8943,6 +8970,32 @@ mod tests {
     }
 
     #[test]
+    fn korean_is_available_on_desktop_but_not_in_the_browser_without_hangul_fonts() {
+        for locale in ["ko", "ko-KR", "ko_KR.UTF-8"] {
+            assert_eq!(supported(Some(locale)), "ko");
+        }
+        assert_eq!(resolve_language("ko", false), "ko");
+        assert_eq!(resolve_language("ko", true), "en");
+        let browser = ["ko-KR".into(), "fr-FR".into()];
+        assert_eq!(web_system_language(None, &browser), "fr");
+        assert_eq!(web_system_language(Some("ko-KR"), &[]), "en");
+    }
+
+    #[test]
+    fn korean_preference_translates_fixed_labels_but_not_user_text() {
+        let mut app = EffectcraftApp::new(effectcraft_engine::Session::default());
+        app.session.execute("prefs.set", json!({"key": "general.language", "value": "ko"})).unwrap();
+        assert_eq!(label(&app, "file.save", "Save"), "저장");
+        assert_eq!(label(&app, "file.save", "My edit.ecproj"), "My edit.ecproj");
+        set_current(language(&app));
+        assert_eq!(settings_page_title("General"), "일반");
+        assert_eq!(tr("Language"), "언어");
+        assert_eq!(tr_args("Proxy Use: {}", &[&"Best"]), "프록시 사용: Best");
+        assert_eq!(tr("Not in the catalog"), "Not in the catalog");
+        set_current("en");
+    }
+
+    #[test]
     fn swedish_translates_menus_without_changing_bindings_or_user_names() {
         let mut app = EffectcraftApp::new(effectcraft_engine::Session::default());
         app.session.execute("prefs.set", json!({"key": "general.language", "value": "en"})).unwrap();
@@ -9301,6 +9354,7 @@ mod tests {
             ("pl", POLISH),
             ("ka", GEORGIAN),
             ("sv", SWEDISH),
+            ("ko", korean::MENU),
         ] {
             for id in ["file.importAep", "file.exportAep"] {
                 let drawn = effectcraft_engine::menus::entries().into_iter().find(|(_, e)| e.command == id).map(|(_, e)| e.label.clone()).unwrap_or_default();
@@ -9321,6 +9375,7 @@ mod tests {
             ("pl", POLISH),
             ("ka", GEORGIAN),
             ("sv", SWEDISH),
+            ("ko", korean::MENU),
         ] {
             for (command, en, translated) in catalog {
                 assert_eq!(en.contains("..."), translated.contains("..."), "{code} {command} / {en}: {translated}");

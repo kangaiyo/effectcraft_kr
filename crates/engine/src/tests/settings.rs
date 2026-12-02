@@ -1381,6 +1381,16 @@ fn arabic_interface_language_is_validated_and_persisted() {
 }
 
 #[test]
+fn korean_interface_language_survives_reloading_preferences() {
+    let store = Arc::new(MemoryConfig::default());
+    let mut session = Session { config: Some(store.clone()), ..Default::default() };
+    session.execute("prefs.set", json!({"key": "general.language", "value": "ko"})).unwrap();
+    let mut reloaded = Session { config: Some(store), ..Default::default() };
+    reloaded.load_settings();
+    assert_eq!(reloaded.prefs.general.language, "ko");
+}
+
+#[test]
 fn unicode_label_colors_fall_back_without_panicking() {
     use effectcraft_color::Label;
     let mut s = Session::default();
