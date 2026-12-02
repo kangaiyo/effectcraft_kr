@@ -171,6 +171,7 @@ fn page_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui, page: &Page, cur: &Value
                                 }
                                 Kind::Choice(opts) => {
                                     let curv = v.as_str().map_or_else(|| v.to_string(), str::to_string);
+                                    let curv = if key == "general.language" && cfg!(target_arch = "wasm32") && curv == "ko" { "en".to_string() } else { curv };
                                     let shown = opts.iter().find(|o| o.1 == curv).map(|o| o.0).unwrap_or(curv.as_str()).to_string();
                                     value_text = tr(&shown).to_string();
                                     egui::ComboBox::from_id_salt(("settings", key))
@@ -179,8 +180,8 @@ fn page_ui(app: &mut EffectcraftApp, ui: &mut egui::Ui, page: &Page, cur: &Value
                                         .show_ui(ui, |ui| {
                                             for (l, val) in opts {
                                                 if key == "general.language"
-                                                    && *val == "ar"
-                                                    && (cfg!(target_arch = "wasm32") || !crate::i18n::has_arabic_catalog())
+                                                    && ((*val == "ar" && (cfg!(target_arch = "wasm32") || !crate::i18n::has_arabic_catalog()))
+                                                        || (*val == "ko" && cfg!(target_arch = "wasm32")))
                                                 {
                                                     continue;
                                                 }

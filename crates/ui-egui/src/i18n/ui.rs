@@ -22,8 +22,7 @@ use std::fmt::Display;
 use std::sync::OnceLock;
 
 thread_local! {
-    /// The resolved interface language ("en", "ja", "zh-hans", "zh-hant", "uk", "pt-br", "cs", "es", "pl", "ka", "sv", "fr"); "en" until the first
-    /// frame sets it.
+    /// The resolved interface language; "en" until the first frame sets it.
     static CURRENT: Cell<&'static str> = const { Cell::new("en") };
 }
 
@@ -44,6 +43,7 @@ type Index = HashMap<&'static str, &'static str>;
 #[cfg(test)]
 const ROWS: &[(&str, &[(&str, &str)])] = &[
     ("ja", JAPANESE),
+    ("ko", super::korean::UI),
     ("zh-hans", SIMPLIFIED_CHINESE),
     ("zh-hant", TRADITIONAL_CHINESE),
     ("uk", UKRAINIAN),
@@ -61,6 +61,7 @@ const ROWS: &[(&str, &[(&str, &str)])] = &[
 /// hundreds of strings a frame); `None` for English and any language that has no rows yet.
 fn catalog(language: &str) -> Option<&'static Index> {
     static JA: OnceLock<Index> = OnceLock::new();
+    static KO: OnceLock<Index> = OnceLock::new();
     static HANS: OnceLock<Index> = OnceLock::new();
     static HANT: OnceLock<Index> = OnceLock::new();
     static UK: OnceLock<Index> = OnceLock::new();
@@ -73,6 +74,7 @@ fn catalog(language: &str) -> Option<&'static Index> {
     static FR: OnceLock<Index> = OnceLock::new();
     let (index, rows) = match language {
         "ja" => (&JA, JAPANESE),
+        "ko" => (&KO, super::korean::UI),
         "zh-hans" => (&HANS, SIMPLIFIED_CHINESE),
         "zh-hant" => (&HANT, TRADITIONAL_CHINESE),
         "uk" => (&UK, UKRAINIAN),
@@ -10424,7 +10426,7 @@ mod tests {
     /// are not subject to this guard, and a missing translation keeps its English fallback.
     #[test]
     fn renamed_panel_labels_do_not_reintroduce_vendor_names() {
-        for language in ["en", "ja", "zh-hans", "zh-hant", "fr", "sv", "ka", "cs", "de", "es", "pl", "pt-br", "ru", "uk"] {
+        for language in ["en", "ja", "ko", "zh-hans", "zh-hant", "fr", "sv", "ka", "cs", "de", "es", "pl", "pt-br", "ru", "uk"] {
             set_current(language);
             for source in ["GPU Acceleration ({})", "GPU Acceleration (no GPU: software)", "Software Rendering", "Video Scopes"] {
                 let rendered = tr(source);
